@@ -23,8 +23,5 @@ test = ["pytest>=8.3,<10"]
 [tool.setuptools.packages.find]
 include = ["manager_account*"]
 
-[tool.setuptools.package-data]
-manager_account = ["connect.html", "connect.js"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]

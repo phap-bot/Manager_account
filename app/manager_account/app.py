@@ -1,13 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
 from cryptography.fernet import Fernet
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import auth, connections
@@ -69,15 +68,5 @@ def create_app(settings: Settings | None = None, *, transport: httpx.BaseTranspo
     @app.get('/health')
     def health() -> dict:
         return {'status': 'ok'}
-
-    @app.get('/', include_in_schema=False)
-    def login_page() -> FileResponse:
-        return FileResponse(Path(__file__).with_name('connect.html'), headers={
-            'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-        })
-
-    @app.get('/connect.js', include_in_schema=False)
-    def login_page_script() -> FileResponse:
-        return FileResponse(Path(__file__).with_name('connect.js'), media_type='text/javascript')
 
     return app

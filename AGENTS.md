@@ -87,9 +87,9 @@ flowchart LR
 
 ## Kiến trúc và dữ liệu
 
-**Frontend** dùng React + Vite, JavaScript, CSS và `fetch`. Bốn màn hình chính gồm **Kết nối tài khoản**, **Soạn và duyệt bài**, **Lịch**, **Lịch sử đăng**. Module của mỗi nền tảng cung cấp màn hình kết nối, dữ liệu cần nhập và phản hồi về quyền.
+**Frontend** nằm trong `frontend/` và dùng React + Vite, JavaScript, CSS và `fetch`. M0 có giao diện đăng nhập và kết nối tài khoản. Các mốc sau thêm **Soạn và duyệt bài**, **Lịch** và **Lịch sử đăng** trong cùng frontend. UI chỉ gọi HTTP API qua các đường dẫn tương đối để phiên đăng nhập và callback OAuth dùng cùng origin trình duyệt.
 
-**Backend** dùng một codebase FastAPI, chia theo nghiệp vụ `accounts`, `posts`, `publishing`, `agents` và `platforms`. Connector Meta và TikTok xử lý API riêng. API và worker Python chạy thành hai tiến trình. PostgreSQL lưu trạng thái và đóng vai trò hàng đợi. Lưu video trong kho file riêng tư và lưu metadata trong DB. M0 xác định môi trường lưu trữ dùng được với luồng TikTok đã chọn.
+**Backend** FastAPI nằm trong `app/` cùng bộ kiểm thử Python. Connector Meta và TikTok xử lý API riêng. Các mốc sau thêm `posts`, `publishing`, `agents` và chạy worker Python riêng với API. PostgreSQL lưu trạng thái và đóng vai trò hàng đợi. Lưu video trong kho file riêng tư và lưu metadata trong DB. M0 xác định môi trường lưu trữ dùng được với luồng TikTok đã chọn.
 
 | Thực thể | Trách nhiệm |
 | --- | --- |
@@ -129,16 +129,16 @@ Agent nội dung chỉ nhận brief, tài liệu thương hiệu và dữ liệu
 
 Các kiểm thử dùng fixture hoặc mock phải phân biệt với kiểm thử bằng tài sản thật. Chỉ xác nhận một quyền API hoạt động khi gọi thành công trên tài sản kiểm thử với grant tương ứng. Điều kiện API chưa có sẽ được xử lý trong M0 cùng phương án thủ công đã định nghĩa.
 
-### Chạy backend kết nối trong M0
+### Chạy backend và frontend trong M0
 
-1. Tạo virtual environment và cài dự án với `python -m pip install -e ".[test]"`. Sao chép `.env.example` thành `.env` và tạo khóa cho `MANAGER_TOKEN_ENCRYPTION_KEY` bằng `python -m manager_account generate-key`.
+1. Từ gốc repo, tạo virtual environment và cài backend với `python -m pip install -e "./app[test]"`. Sao chép `.env.example` thành `.env` nếu thiếu file và tạo khóa cho `MANAGER_TOKEN_ENCRYPTION_KEY` bằng `python -m manager_account generate-key` khi thiết lập mới.
 2. Dùng `python -m manager_account init-admin --email <email>` để tạo Admin đầu tiên cho workspace `internal`. CLI nhận mật khẩu trực tiếp ở terminal. SQLite phục vụ chạy nhanh trên máy phát triển. Môi trường dùng PostgreSQL đặt `MANAGER_DATABASE_URL` theo dạng `postgresql+psycopg://...` trước khi khởi tạo Admin.
-3. Chạy `python -m manager_account serve` và mở `http://localhost:8000` khi dùng cấu hình mặc định. `/docs` hiển thị API. Trang gốc phục vụ kiểm thử kết nối trực tiếp trước khi xây frontend React.
+3. Chạy `python -m manager_account serve` từ gốc repo. FastAPI nghe ở `127.0.0.1:8001`. Trong terminal khác, chạy `npm --prefix frontend ci` và `npm --prefix frontend run dev`. Mở `http://localhost:8000` để vào frontend. Vite chuyển `/api`, `/docs`, `/redoc`, `/openapi.json` và `/health` tới FastAPI với nguyên `Host` và `Origin`. Nếu đổi port FastAPI, đặt `MANAGER_API_TARGET` cho tiến trình Vite.
 4. Trong dashboard Meta, khai báo đúng URL callback `/api/oauth/facebook/callback` trên origin của app. Cấu hình App ID và App Secret vào `.env`. Nếu app dùng cấu hình Facebook Login for Business cấp **user access token**, đặt `MANAGER_META_LOGIN_CONFIG_ID` cho kết nối Page và dùng `MANAGER_META_SSO_CONFIG_ID` riêng, chỉ cấp quyền nhận diện, cho đăng nhập workspace.
 5. Với TikTok Web, đặt `MANAGER_BASE_URL` thành origin HTTPS phục vụ ứng dụng, đăng ký URL callback `/api/oauth/tiktok/callback` tại Login Kit, rồi cấu hình Client Key và Client Secret trong `.env`. Người dùng thử nghiệm cần được thêm vào sandbox hoặc có quyền dùng app đã được xét duyệt. Đăng nhập workspace trên cùng origin trước khi bấm kết nối. [Login Kit Web](https://developers.tiktok.com/docs/en/login-kit-web) · [TikTok Sandbox](https://developers.tiktok.com/docs/en/add-a-sandbox)
 6. Khởi động lại backend sau khi đổi `.env`. Đăng nhập nội bộ và liên kết phương thức đăng nhập một lần. Sau đó có thể đăng xuất và kiểm tra nút đăng nhập qua Facebook hoặc TikTok. Kiểm tra quyền dữ liệu bằng luồng **Kết nối** riêng. Với Facebook, chọn Page để thêm vào workspace rồi đọc bài gần đây. Reverse proxy cần bỏ query string của callback OAuth khỏi access log.
 
-Chạy `python -m pytest -q` để kiểm tra luồng với provider mô phỏng và DB thật. Đặt `TEST_DATABASE_URL` trỏ tới cơ sở dữ liệu PostgreSQL kiểm thử riêng để chạy cùng bộ ca trên PostgreSQL.
+Chạy `python -m pytest -q app` để kiểm tra luồng với provider mô phỏng và DB thật. Đặt `TEST_DATABASE_URL` trỏ tới cơ sở dữ liệu PostgreSQL kiểm thử riêng để chạy cùng bộ ca trên PostgreSQL. `npm --prefix frontend run build` sinh static assets trong `frontend/dist`. Để thử bản build, dừng Vite dev và chạy `npm --prefix frontend run preview` cùng FastAPI. Khi triển khai, web server phục vụ static assets và chuyển các đường dẫn API tương ứng tới backend trên cùng origin đã đặt trong `MANAGER_BASE_URL`.
 
 ## Steering cho mọi agent
 

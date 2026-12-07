@@ -1,6 +1,5 @@
 import argparse
 from getpass import getpass
-from urllib.parse import urlsplit
 
 import uvicorn
 from argon2.exceptions import VerifyMismatchError
@@ -19,9 +18,9 @@ def main() -> None:
     initialize = commands.add_parser('init-admin', help='Create an initial workspace administrator')
     initialize.add_argument('--email', required=True)
     initialize.add_argument('--workspace', default='internal')
-    server = commands.add_parser('serve', help='Serve the backend and the connection screen')
+    server = commands.add_parser('serve', help='Serve the backend API')
     server.add_argument('--host', default='127.0.0.1')
-    server.add_argument('--port', type=int)
+    server.add_argument('--port', type=int, default=8001)
     args = parser.parse_args()
 
     if args.command == 'generate-key':
@@ -30,8 +29,7 @@ def main() -> None:
 
     settings = Settings()
     if args.command == 'serve':
-        origin = urlsplit(settings.base_url)
-        uvicorn.run(create_app(settings), host=args.host, port=args.port or origin.port or 8000, access_log=False)
+        uvicorn.run(create_app(settings), host=args.host, port=args.port, access_log=False)
         return
 
     engine = create_database(settings.database_url)

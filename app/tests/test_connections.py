@@ -140,6 +140,14 @@ def test_authorize_requires_session_and_same_origin(service):
     assert response.status_code == 403
 
 
+def test_backend_exposes_api_without_owning_the_browser_ui(service):
+    _, client, _ = service
+    assert client.get('/health').json() == {'status': 'ok'}
+    assert '/api/auth/session' in client.get('/openapi.json').json()['paths']
+    assert client.get('/').status_code == 404
+    assert client.get('/connect.js').status_code == 404
+
+
 def test_callback_binds_state_to_the_original_session_and_consumes_it_once(service):
     _, client, calls = service
     login(client)
