@@ -1,8 +1,8 @@
 # Quản lý nội dung và lịch đăng Facebook và TikTok
 
-**Trạng thái:** Bản thiết kế chờ chủ dự án duyệt · 07/12/2026
+**Trạng thái:** Chủ dự án đã duyệt thiết kế · 07/12/2026
 
-Đọc tài liệu này trước khi lập kế hoạch triển khai hoặc thay đổi nghiệp vụ. Chủ dự án đã chọn làm công cụ nội bộ trước, sau đó mở SaaS. FastAPI là backend, React thuần là frontend và PostgreSQL là cơ sở dữ liệu được đề xuất. Phạm vi của mốc hiện tại là thiết kế. Sau khi chủ dự án duyệt tài liệu, bắt đầu theo thứ tự ở phần lộ trình.
+Đọc tài liệu này trước khi lập kế hoạch triển khai hoặc thay đổi nghiệp vụ. Chủ dự án đã chọn làm công cụ nội bộ trước, sau đó mở SaaS. FastAPI là backend, React thuần là frontend và PostgreSQL là cơ sở dữ liệu triển khai. Mốc hiện tại là M0, tập trung API kết nối Facebook Pages và TikTok cùng luồng kiểm tra quyền đọc.
 
 ## Bài toán và kết quả cần đạt
 
@@ -35,9 +35,9 @@ Quyền của workspace và quyền của nền tảng được kiểm tra riên
 
 ## Kết nối tài khoản và quyền API
 
-MVP dùng tài khoản ứng dụng theo lời mời, đăng nhập bằng email và mật khẩu. Admin gửi link mời dùng một lần để thành viên đặt mật khẩu. Backend lưu phiên, trình duyệt giữ cookie của ứng dụng. Đây là phương án mặc định để vận hành nội bộ.
+Workspace dùng tài khoản theo lời mời. Trong M0, tài khoản nội bộ dùng email và mật khẩu để vào lần đầu và chọn **Liên kết đăng nhập Facebook** hoặc **Liên kết đăng nhập TikTok**. Các lần sau có thể đăng nhập trực tiếp qua tài khoản nền tảng đã liên kết. Backend dùng định danh đã xác thực từ API và membership hiện hành để mở phiên. Đăng nhập nền tảng không tự tạo thành viên mới. Cookie ứng dụng giữ phiên workspace.
 
-Nút **Kết nối Facebook** hoặc **Kết nối TikTok** bắt đầu luồng OAuth từ workspace đang đăng nhập. Backend kiểm tra `state` dùng một lần và gắn callback với đúng người dùng, workspace và nền tảng trước khi đổi mã lấy token. Cookie phiên Facebook và TikTok thuộc trình duyệt trên domain của nền tảng. Connector dùng access token do nền tảng cấp để gọi API chính thức. [Facebook Login và Graph API](https://developers.facebook.com/docs/graph-api/get-started) · [TikTok Login Kit](https://developers.tiktok.com/docs/en/login-kit-overview)
+Nút **Kết nối Facebook** hoặc **Kết nối TikTok** bắt đầu luồng OAuth từ workspace đang đăng nhập để cấp quyền dữ liệu riêng với đăng nhập. Backend kiểm tra `state` dùng một lần, mục đích và nền tảng, rồi đối chiếu phiên hoặc trình duyệt bắt đầu luồng. Cookie phiên Facebook và TikTok thuộc trình duyệt trên domain của nền tảng. Connector dùng access token do nền tảng cấp để gọi API chính thức. [Facebook Login và Graph API](https://developers.facebook.com/docs/graph-api/get-started) · [TikTok Login Kit](https://developers.tiktok.com/docs/en/login-kit-overview)
 
 - Lưu token mã hóa phía server và giữ khóa mã hóa ngoài cơ sở dữ liệu. Frontend, agent và log nhận metadata cần thiết đã bỏ thông tin xác thực. Dùng thời hạn nền tảng trả về và lưu refresh token mới khi TikTok xoay vòng. [Vòng đời token TikTok](https://developers.tiktok.com/docs/en/oauth-user-access-token-management/)
 - Hiển thị năng lực theo tài khoản, gồm đọc bài, đăng qua API hoặc mở luồng thủ công. Năng lực dựa vào scope đã cấp, quyền trên tài sản và trạng thái xét duyệt đã xác minh. Khi thiếu quyền hoặc token hết hiệu lực, UI hiển thị lý do và đường kết nối lại.
@@ -128,6 +128,17 @@ Agent nội dung chỉ nhận brief, tài liệu thương hiệu và dữ liệu
 | **M3. SaaS** | Kiểm thử hai workspace để chứng minh không đọc, sửa hoặc đăng sang workspace khác. Thêm onboarding khách hàng. Mở quyền công khai theo App Review hoặc audit và kiểm chứng luồng ngắt kết nối, xóa dữ liệu cùng giới hạn theo workspace. |
 
 Các kiểm thử dùng fixture hoặc mock phải phân biệt với kiểm thử bằng tài sản thật. Chỉ xác nhận một quyền API hoạt động khi gọi thành công trên tài sản kiểm thử với grant tương ứng. Điều kiện API chưa có sẽ được xử lý trong M0 cùng phương án thủ công đã định nghĩa.
+
+### Chạy backend kết nối trong M0
+
+1. Tạo virtual environment và cài dự án với `python -m pip install -e ".[test]"`. Sao chép `.env.example` thành `.env` và tạo khóa cho `MANAGER_TOKEN_ENCRYPTION_KEY` bằng `python -m manager_account generate-key`.
+2. Dùng `python -m manager_account init-admin --email <email>` để tạo Admin đầu tiên cho workspace `internal`. CLI nhận mật khẩu trực tiếp ở terminal. SQLite phục vụ chạy nhanh trên máy phát triển. Môi trường dùng PostgreSQL đặt `MANAGER_DATABASE_URL` theo dạng `postgresql+psycopg://...` trước khi khởi tạo Admin.
+3. Chạy `python -m manager_account serve` và mở `http://localhost:8000` khi dùng cấu hình mặc định. `/docs` hiển thị API. Trang gốc phục vụ kiểm thử kết nối trực tiếp trước khi xây frontend React.
+4. Trong dashboard Meta, khai báo đúng URL callback `/api/oauth/facebook/callback` trên origin của app. Cấu hình App ID và App Secret vào `.env`. Nếu app dùng cấu hình Facebook Login for Business cấp **user access token**, điền thêm `MANAGER_META_LOGIN_CONFIG_ID`.
+5. Với TikTok Web, đặt `MANAGER_BASE_URL` thành origin HTTPS phục vụ ứng dụng, đăng ký URL callback `/api/oauth/tiktok/callback` tại Login Kit, rồi cấu hình Client Key và Client Secret trong `.env`. Người dùng thử nghiệm cần được thêm vào sandbox hoặc có quyền dùng app đã được xét duyệt. Đăng nhập workspace trên cùng origin trước khi bấm kết nối. [Login Kit Web](https://developers.tiktok.com/docs/en/login-kit-web) · [TikTok Sandbox](https://developers.tiktok.com/docs/en/add-a-sandbox)
+6. Khởi động lại backend sau khi đổi `.env`. Đăng nhập nội bộ và liên kết phương thức đăng nhập một lần. Sau đó có thể đăng xuất và kiểm tra nút đăng nhập qua Facebook hoặc TikTok. Kiểm tra quyền dữ liệu bằng luồng **Kết nối** riêng. Với Facebook, chọn Page để thêm vào workspace rồi đọc bài gần đây. Reverse proxy cần bỏ query string của callback OAuth khỏi access log.
+
+Chạy `python -m pytest -q` để kiểm tra luồng với provider mô phỏng và DB thật. Đặt `TEST_DATABASE_URL` trỏ tới cơ sở dữ liệu PostgreSQL kiểm thử riêng để chạy cùng bộ ca trên PostgreSQL.
 
 ## Steering cho mọi agent
 
