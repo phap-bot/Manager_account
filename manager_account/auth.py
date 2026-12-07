@@ -130,6 +130,17 @@ def require_admin(actor: Annotated[Actor, Depends(require_session)]) -> Actor:
     return actor
 
 
+def verify_active_actor(db: Session, actor: Actor, *, admin: bool = False) -> None:
+    login_session = db.get(LoginSession, actor.session_digest, with_for_update=True)
+    if login_session is None or login_session.expires_at <= int(time.time()):
+        raise HTTPException(401, 'login_required')
+    membership = db.get(Membership, (actor.workspace_id, actor.user_id), with_for_update=True)
+    if membership is None:
+        raise HTTPException(401, 'login_required')
+    if admin and membership.role != 'admin':
+        raise HTTPException(403, 'admin_required')
+
+
 @router.post('/login', dependencies=[Depends(require_same_origin)])
 def login(payload: LoginInput, request: Request, response: Response) -> SessionInfo:
     request.app.state.login_attempts.allow(request.client.host if request.client else 'unknown')

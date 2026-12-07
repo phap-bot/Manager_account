@@ -123,11 +123,18 @@ class Facebook:
     def available(self) -> bool:
         return bool(self.settings.meta_app_id and self.secret)
 
+    @property
+    def login_available(self) -> bool:
+        channel_config = self.settings.meta_login_config_id
+        login_config = self.settings.meta_sso_config_id
+        return self.available and (not channel_config or bool(login_config and login_config != channel_config))
+
     def authorization_url(self, state: str, *, identity_only: bool = False) -> str:
         params = {'client_id': self.settings.meta_app_id, 'redirect_uri': self.redirect_uri,
                   'response_type': 'code', 'state': state}
-        if self.settings.meta_login_config_id:
-            params['config_id'] = self.settings.meta_login_config_id
+        config_id = self.settings.meta_sso_config_id if identity_only else self.settings.meta_login_config_id
+        if config_id:
+            params['config_id'] = config_id
         else:
             params['scope'] = 'public_profile' if identity_only else ','.join(FACEBOOK_SCOPES)
             if not identity_only:
@@ -215,6 +222,10 @@ class TikTok:
     @property
     def available(self) -> bool:
         return bool(self.client_key and self.secret and self.redirect_uri.startswith('https://'))
+
+    @property
+    def login_available(self) -> bool:
+        return self.available
 
     def authorization_url(self, state: str, *, identity_only: bool = False) -> str:
         params = {'client_key': self.client_key, 'redirect_uri': self.redirect_uri, 'response_type': 'code',

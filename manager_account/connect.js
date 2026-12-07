@@ -97,7 +97,7 @@ async function render() {
     const name = platformNames[platform];
     if (identities.includes(platform)) {
       identityList.append(element('p', `Đã liên kết đăng nhập bằng ${name}`));
-    } else if (info.configured) {
+    } else if (info.login_configured) {
       identityList.append(action(`Liên kết đăng nhập ${name}`, async () => {
         const result = await api(`/api/auth/identities/${platform}/link`, { method: 'POST' });
         window.location.assign(result.authorization_url);

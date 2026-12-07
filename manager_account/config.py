@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     meta_app_secret: SecretStr = SecretStr('')
     meta_graph_version: str = Field(default='v27.0', pattern=r'^v\d+\.\d+$')
     meta_login_config_id: str = ''
+    meta_sso_config_id: str = ''
     tiktok_client_key: str = ''
     tiktok_client_secret: SecretStr = SecretStr('')
 

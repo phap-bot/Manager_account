@@ -7,12 +7,12 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from manager_account.app import create_app
 from manager_account.auth import bootstrap_admin
 from manager_account.config import Settings
-from manager_account.db import Base, Connection, Membership, SocialAccount
+from manager_account.db import Base, Connection, LoginIdentity, LoginSession, Membership, SocialAccount
 from manager_account.platforms import ProviderError, provider_json
 
 ORIGIN = 'https://test.example'
@@ -30,6 +30,8 @@ def setup(tmp_path):
         base_url=ORIGIN,
         meta_app_id='meta-example',
         meta_app_secret='meta-secret-test',
+        meta_login_config_id='',
+        meta_sso_config_id='',
         tiktok_client_key='tiktok-example',
         tiktok_client_secret='tiktok-secret-test',
     )
@@ -321,3 +323,36 @@ def test_sso_state_needs_original_browser_and_unlinked_account_cannot_join(servi
     client.cookies.set('manager_oauth_browser', nonce, domain='test.example', path='/')
     assert callback(client, 'tiktok', state, code='provider-code').headers['location'] == '/?oauth=sso_not_linked'
     assert client.get('/api/auth/session').status_code == 401
+
+
+def test_meta_business_page_config_is_not_reused_for_workspace_login(service):
+    app, client, _ = service
+    app.state.settings.meta_login_config_id = 'pages-config'
+    login(client)
+    assert client.get('/api/auth/sso').json()['facebook'] is False
+    path = '/api/auth/identities/facebook/link'
+    assert client.post(path, headers=HEADERS).status_code == 503
+    app.state.settings.meta_sso_config_id = 'profile-config'
+    link = client.post(path, headers=HEADERS).json()['authorization_url']
+    assert parse_qs(urlsplit(link).query)['config_id'] == ['profile-config']
+    assert parse_qs(authorize(client, 'facebook').query)['config_id'] == ['pages-config']
+
+
+def test_login_identity_is_not_added_if_the_session_ends_during_exchange(service, monkeypatch):
+    app, client, _ = service
+    login(client)
+    result = client.post('/api/auth/identities/tiktok/link', headers=HEADERS).json()
+    state = parse_qs(urlsplit(result['authorization_url']).query)['state'][0]
+    provider = app.state.providers['tiktok']
+    original_identify = provider.identify
+
+    def identify_after_logout(code):
+        subject = original_identify(code)
+        with app.state.sessions.begin() as db:
+            db.execute(delete(LoginSession))
+        return subject
+
+    monkeypatch.setattr(provider, 'identify', identify_after_logout)
+    assert callback(client, 'tiktok', state, code='provider-code').status_code == 401
+    with app.state.sessions() as db:
+        assert db.scalar(select(LoginIdentity)) is None

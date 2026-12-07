@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, false, func, select, text
 from sqlalchemy.orm import Session
 
-from .auth import Actor, digest, require_admin, require_same_origin, require_session, start_session
+from .auth import Actor, digest, require_admin, require_same_origin, require_session, start_session, verify_active_actor
 from .db import Connection, LoginIdentity, Membership, OAuthState, SocialAccount, Workspace
 from .platforms import Facebook, Grant, ProviderError, TikTok, Tokens
 
@@ -65,10 +65,12 @@ def lock_provider_subject(db: Session, platform: str, subject_id: str) -> None:
         db.execute(select(func.pg_advisory_xact_lock(key)))
 
 
-def save_grant(request: Request, workspace_id: str, platform: str, grant: Grant) -> None:
+def save_grant(request: Request, actor: Actor, platform: str, grant: Grant) -> None:
     cipher = request.app.state.cipher
+    workspace_id = actor.workspace_id
     with request.app.state.sessions.begin() as db:
         acquire_sqlite_write_lock(db)
+        verify_active_actor(db, actor, admin=True)
         lock_provider_subject(db, platform, grant.subject_id)
         db.get(Workspace, workspace_id, with_for_update=True)
         connection = db.scalar(select(Connection).where(
@@ -170,12 +172,15 @@ def access_token(request: Request, db: Session, connection: Connection, account:
 
 @router.get('/platforms')
 def platforms(request: Request, _actor: Annotated[Actor, Depends(require_session)]) -> dict:
-    return {name: {'configured': provider.available, 'redirect_uri': provider.redirect_uri}
+    return {name: {'configured': provider.available, 'login_configured': provider.login_available,
+                   'redirect_uri': provider.redirect_uri}
             for name, provider in request.app.state.providers.items()}
 
 
 def issue_oauth_state(request: Request, platform: Platform, purpose: str, **binding) -> dict:
     provider = connector(request, platform)
+    if purpose != 'connect' and not provider.login_available:
+        raise HTTPException(503, 'platform_not_configured')
     state = secrets.token_urlsafe(32)
     now = int(time.time())
     with request.app.state.sessions.begin() as db:
@@ -192,7 +197,7 @@ def start_authorization(platform: Platform, request: Request, actor: Annotated[A
 
 @router.get('/auth/sso')
 def login_providers(request: Request) -> dict[str, bool]:
-    return {platform: provider.available for platform, provider in request.app.state.providers.items()}
+    return {platform: provider.login_available for platform, provider in request.app.state.providers.items()}
 
 
 @router.get('/auth/identities')
@@ -220,6 +225,7 @@ def start_provider_login(platform: Platform, payload: WorkspaceLogin, request: R
 def link_identity(request: Request, platform: Platform, subject_id: str, actor: Actor) -> str:
     with request.app.state.sessions.begin() as db:
         acquire_sqlite_write_lock(db)
+        verify_active_actor(db, actor)
         lock_provider_subject(db, platform, subject_id)
         identity = db.get(LoginIdentity, (platform, subject_id))
         if identity is None:
@@ -283,7 +289,7 @@ def finish_authorization(platform: Platform, request: Request,
         grant = provider.exchange(code)
     except ProviderError as failure:
         return RedirectResponse(f'/?oauth={failure.kind}', status_code=303)
-    save_grant(request, actor.workspace_id, platform, grant)
+    save_grant(request, actor, platform, grant)
     return RedirectResponse('/?oauth=connected', status_code=303)
 
 
